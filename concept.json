@@ -2,7 +2,7 @@
   "slug": "love-letter-sol",
   "name": "Love Letter SOL",
   "kind": "proof",
-  "description": "Compose a permanent signed letter with optional reveal date and content digest.",
+  "description": "Static browser tool that wraps a letter or claim in a SHA-256 hashed JSON envelope with a fixed verification label list and a 4,096-byte Solana v1 meter. It signs nothing, has no reveal date and stores nothing on chain.",
   "chain": "Solana",
   "transactionVersion": 1,
   "maxTransactionBytes": 4096,

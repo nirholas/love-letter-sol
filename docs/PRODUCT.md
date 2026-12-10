@@ -2,7 +2,7 @@
 
 ## Job to be done
 
-Compose a permanent signed letter with optional reveal date and content digest.
+Wrap a letter or claim in a hashed JSON envelope (`claim` plus a fixed `verification` label list) and show how it sizes against the 4,096-byte Solana transaction v1 limit. It does not sign, schedule or store anything.
 
 ## User flow
 

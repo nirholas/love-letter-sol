@@ -1,52 +1,90 @@
 # love-letter-sol
 
-> Compose a permanent signed letter with optional reveal date and content digest.
+> Static browser tool that wraps a letter or claim in a SHA-256 hashed JSON envelope with a fixed verification label list and a 4,096-byte Solana v1 meter. It signs nothing, has no reveal date and stores nothing on chain.
 
 # Love Letter SOL
 
-Compose a permanent signed letter with optional reveal date and content digest.
+Love Letter SOL is a static browser tool that wraps a text you write (a letter, claim or note) in a SHA-256 hashed JSON envelope next to a fixed list of three verification labels, and shows the envelope size against the 4,096-byte Solana transaction v1 limit.
 
-## Why this exists
+Open it at https://nirholas.github.io/love-letter-sol/. Everything runs in your browser: no server, no account, no analytics, no key custody.
 
-Solana transaction v1 raises the maximum transaction size from 1,232 to 4,096 bytes. Love Letter SOL explores a focused consumer use of that space while making the wire budget visible.
+Despite the name, it signs and seals nothing, and it has no reveal date. The text is stored whole under `claim`, and nothing in it is parsed: a line such as `Reveal date: 2027-01-01` is just more text. `verification` is a fixed list of three labels (`contentHash`, `ownerSignature`, `blockTime`) naming checks a reader could do later. Only the first is possible here; there is no signature and no block time. Nothing is stored on chain.
 
-## Working features
+## What it does
 
-- Responsive monochrome product UI with deterministic payload generation
-- Live UTF-8 byte meter, v1 fit estimate, and legacy transaction comparison
-- Wallet Standard discovery and v1 capability reporting
-- Copy and download flows with no server, account, analytics, or custody
-- Dependency-free production build and Cloudflare Workers static configuration
-- Product contract test, security headers, security policy, and architecture docs
+1. You edit a text box. Any text, such as a letter or a claim. The default is:
 
-## Status
+   ```
+   Claim: I made this first.
+   Canonical URL: https://example.com/artifact
+   Context: permanent proof with a content digest.
+   ```
+2. **Generate payload** returns a JSON envelope with `protocol: "txv1-labs/1"`, `product`, `type` (`proof`), a `createdAt` timestamp, `contentHash` (SHA-256 of your trimmed input text, via Web Crypto), and `claim`, your trimmed text as one string, and `verification`, a fixed array of three labels (`contentHash`, `ownerSignature`, `blockTime`). The labels do not change with your input and nothing here performs those checks.
+3. The meter shows the JSON's UTF-8 size, how many v1 transactions it would need (size plus a fixed 320-byte overhead allowance, in 4,096-byte units), and how many fewer that is than legacy (size plus 220 bytes, in 1,232-byte units). These are fixed heuristics, not a serialized transaction.
+4. **Copy** puts the JSON on the clipboard. **Download** saves it as `love-letter-sol-payload.json`.
+5. **Connect wallet** finds a Wallet Standard wallet, connects it, and labels the button with a shortened address and `v1` or `no v1`, from the `supportedTransactionVersions` of that wallet's `solana:signAndSendTransaction` feature. It never asks for a signature. With no wallet installed it prints "No Wallet Standard wallet detected" under the output.
 
-This is a functional product prototype, not an audited transaction broadcaster. It intentionally stops at payload generation so users cannot mistake experimental sizing logic for a reviewed signing flow. Integrate the generated artifact with [First](https://github.com/nirholas/first-onchain) or a reviewed `@solana/kit >= 8` v1 sender.
+It does not sign, timestamp, encrypt, store or schedule the reveal of a letter. The output is an artifact for you or another program to use.
 
-## Run
+## Run locally
+
+Needs Node (CI runs 22) for the test and build, and Python 3 for the dev server.
 
 ```bash
-npm test
-npm run build
-npm run dev
+git clone https://github.com/nirholas/love-letter-sol
+cd love-letter-sol
+npm test          # checks concept.json and app.js
+npm run build     # copies index.html, app.js, styles.css, _headers into dist/
+npm run dev       # python3 -m http.server 4173, then open http://localhost:4173
 ```
 
-Open http://localhost:4173. To deploy after authenticating Wrangler, run `npm run deploy`.
+`npm run deploy` builds and runs `wrangler deploy` (Cloudflare Workers static assets, config in `wrangler.jsonc`); it needs an authenticated Wrangler and `npm install` for the dev dependency. The public copy above is served by GitHub Pages straight from the repository root.
 
-## Transaction v1 rules
+## FAQ
 
-- Use transaction version 1 to access the 4,096-byte ceiling.
-- Set compute-unit and loaded-accounts-data-size limits explicitly; v1 defaults both to zero.
-- Check `supportedTransactionVersions.has(1)` before asking a wallet to sign.
-- Readers must set `maxSupportedTransactionVersion: 1`.
-- Read sponsor and indexer limits from `transactionConfig`, not Compute Budget instructions.
-- V1 supports 64 inline addresses, rejects duplicates, and does not use address lookup tables.
+### What is Love Letter SOL?
 
-See [docs/PRODUCT.md](docs/PRODUCT.md) for product boundaries and extension points.
+A single-page tool (`index.html`, `app.js`, `styles.css`, no dependencies) that stores a piece of text under `claim` in a SHA-256 hashed JSON envelope and shows how it sizes against the Solana transaction v1 and legacy limits.
+
+### Is the letter signed?
+
+No. `verification` lists `ownerSignature` as a label only. The code never asks a wallet to sign, so the output carries no signature. Anyone can paste any text and get an envelope.
+
+### Can I set a reveal date or keep the letter hidden?
+
+No. The page has no date field and no encryption. Whatever you type is in the JSON in clear text, together with its hash. A hash alone does not hide a short or guessable text.
+
+### What does the content hash prove?
+
+That someone held exactly this text when the hash was computed, in the sense that anyone with the same text gets the same `contentHash`. It is not a timestamp and not an identity: nothing ties it to a wallet or to a block.
+
+### Is the output deterministic?
+
+The `contentHash` is: it is the SHA-256 of your trimmed input text, so the same text always gives the same hash. The JSON as a whole is not, because it includes a `createdAt` timestamp.
+
+### What input format does it accept?
+
+Free text. The whole trimmed text becomes one `claim` string. Nothing is split into fields, so the default lines (`Claim:`, `Canonical URL:`, `Context:`) are only a suggested layout.
+
+### How accurate is the size estimate?
+
+It is a rule of thumb. The tool measures the JSON text and adds a fixed 320 bytes (v1) or 220 bytes (legacy) for signatures and overhead. Wallets can change a transaction after you build it, so treat the result as a rough check, not a guarantee.
+
+### Does it sign or send anything?
+
+No. Connect wallet only connects through Wallet Standard and reads which transaction versions the wallet supports. There is no signing or sending code in the repository.
+
+### What is Solana transaction v1?
+
+A transaction format specified in [SIMD-0385](https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0385-transaction-v1.md): version byte 129 (`0x81`), up to 4,096 bytes (legacy: 1,232), up to 64 accounts, and no address lookup tables. This page's "0x81 discriminator" figure is that version byte.
+
+### Can I use it in production?
+
+Not as a sender. It is an unaudited prototype that stops at payload generation. See [docs/PRODUCT.md](docs/PRODUCT.md).
 
 ## License
 
-MIT
+MIT. See [LICENSE](LICENSE).
 
 ## Star History
 
